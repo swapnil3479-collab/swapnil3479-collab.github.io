@@ -107,14 +107,21 @@ def synth(text, voice, cache_dir):
     mp3 = cache_dir / f"{key}.mp3"
     if mp3.exists():
         return mp3
-    try:
-        import edge_tts
+    import edge_tts
 
-        asyncio.run(edge_tts.Communicate(text, voice, rate="-4%").save(str(mp3)))
-        if mp3.stat().st_size < 1000:
-            raise RuntimeError("empty audio")
-    except Exception as e:  # offline or service change: macOS voice as a fallback
-        print(f"edge-tts failed ({e}); falling back to macOS 'say'", file=sys.stderr)
+    last = None
+    for attempt in range(3):  # the free service sometimes stalls: time out and retry
+        try:
+            asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, voice, rate="-4%").save(str(mp3)), timeout=40))
+            if mp3.stat().st_size < 1000:
+                raise RuntimeError("empty audio")
+            return mp3
+        except Exception as e:
+            last = e
+            mp3.unlink(missing_ok=True)
+            print(f"edge-tts attempt {attempt + 1} failed ({type(e).__name__}); retrying", file=sys.stderr, flush=True)
+    if True:  # still failing: macOS voice as a fallback
+        print(f"edge-tts failed ({last}); falling back to macOS 'say'", file=sys.stderr)
         aiff = cache_dir / f"{key}.aiff"
         subprocess.run(["say", "-v", "Daniel", "-o", str(aiff), text], check=True)
         subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(aiff), str(mp3)], check=True)
@@ -176,7 +183,7 @@ class Video:
 
     def s_title(self, sc, dur):
         k, p = self.k, self.post
-        tag = text_layer("BOOK REVIEW  ·  NO SPOILERS", self.f_tag, ACCENT, 900 * k)
+        tag = text_layer(self.script.get("tag", "BOOK REVIEW  ·  NO SPOILERS"), self.f_tag, ACCENT, 900 * k)
         title = text_layer(p["title"], self.f_title, TEXT, 900 * k, 1.1)
         author = text_layer(f"by {p['author']}", self.f_sub, MUTED, 900 * k)
         series = text_layer(p.get("series", ""), self.f_sub, ACCENT, 900 * k) if p.get("series") else None
@@ -341,7 +348,7 @@ def get_cover(post, slug, cache):
     return img
 
 
-def make_thumbnail(post, cover, out):
+def make_thumbnail(post, cover, out, plot=False):
     W, H = 1280, 720
     img = Image.new("RGB", (W, H), BG_BOT)
     d = ImageDraw.Draw(img)
@@ -356,9 +363,9 @@ def make_thumbnail(post, cover, out):
     for line in wrap(post["title"].upper(), f_big, W - c.width - 190):
         d.text((60, y), line, font=f_big, fill=TEXT)
         y += 112
-    d.text((60, y + 10), "HONEST REVIEW", font=f_mid, fill=ACCENT)
+    d.text((60, y + 10), "THE STORY" if plot else "HONEST REVIEW", font=f_mid, fill=ACCENT)
     d.text((60, y + 85), "NO SPOILERS", font=f_small, fill=MUTED)
-    for i in range(5):
+    for i in range(0 if plot else 5):
         pts = star_points(95 + i * 95, y + 190, 38)
         d.polygon(pts, fill=ACCENT) if i < int(post["rating"]) else d.polygon(pts, outline=(90, 84, 78), width=3)
     img.save(out)
@@ -413,10 +420,12 @@ def main():
     arts = []
     for sc in scenes:
         name = sc.get("art") or ("scale" if sc["type"] == "scale" else None)
-        kw = {"pros": sc.get("pros", []), "cons": sc.get("cons", [])} if name == "scale" else {}
+        kw = {"pros": sc.get("pros", []), "cons": sc.get("cons", [])} if name == "scale" else dict(sc.get("art_args", {}))
         arts.append(art.build(name, vid.W, vid.H, vid.k, **kw) if name else None)
     fns = [(sc, vid.scene_fn(sc, sc["dur"]), vid.caption_layers(sc["narration"])) for sc in scenes]
-    out = work / f"{a.slug}{'_preview' if a.max_seconds else ''}.mp4"
+    plot = script.get("mode") == "plot"  # plot-only video: no rating, no verdict
+    stem = f"{a.slug}_plot" if plot else a.slug
+    out = work / f"{stem}{'_preview' if a.max_seconds else ''}.mp4"
     enc = subprocess.Popen([FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{vid.W}x{vid.H}", "-r", str(FPS), "-i", "-", "-i", str(audio),
                             "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-t", f"{limit:.3f}", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
     n = int(limit * FPS)
@@ -458,25 +467,33 @@ def main():
     if a.max_seconds:
         return
     # 4. thumbnail + YouTube metadata
-    thumb = work / f"{a.slug}_thumbnail.png"
-    make_thumbnail(post, cover, thumb)
+    thumb = work / f"{stem}_thumbnail.png"
+    make_thumbnail(post, cover, thumb, plot)
     chapters = "\n".join(f"{fmt_ts(s['start'])} {s.get('chapter') or s.get('heading') or s['type'].title()}" for s in scenes)
-    tags = list(dict.fromkeys(["book review", "spoiler free book review", post["title"], post["author"]] + post.get("genres", []) + post.get("tags", [])))
+    base_tags = ["book summary", "no spoilers", "plot explained"] if plot else ["book review", "spoiler free book review"]
+    tags = list(dict.fromkeys(base_tags + [post["title"], post["author"]] + post.get("genres", []) + post.get("tags", [])))
+    if plot:
+        title = f"{post['title']}: The Story Explained Without Spoilers | {SITE['name']}"
+        intro = f"{post['title']} by {post['author']}: the story of the book, told with absolutely no spoilers.\n\n"
+        link = f"Full spoiler-free review and reading order: {SITE['url']}/books/{a.slug}.html"
+    else:
+        title = f"{post['title']} Review (No Spoilers) | {SITE['name']}"
+        intro = (f"{post['title']} by {post['author']}: an honest, balanced and completely spoiler-free review.\n\nOur rating: {post['rating']}/5"
+                 + (f" | Goodreads: {post['goodreads_rating']}/5" if post.get("goodreads_rating") else "") + "\n\n")
+        link = f"Read the full written review: {SITE['url']}/books/{a.slug}.html"
     meta = {
-        "title": f"{post['title']} Review (No Spoilers) | {SITE['name']}"[:100],
-        "description": f"{post['title']} by {post['author']}: an honest, balanced and completely spoiler-free review.\n\n"
-                       f"Our rating: {post['rating']}/5" + (f" | Goodreads: {post['goodreads_rating']}/5" if post.get("goodreads_rating") else "") +
-                       f"\n\nRead the full written review: {SITE['url']}/books/{a.slug}.html\n\nChapters:\n{chapters}\n\n"
-                       f"Ratings and publication details from Goodreads and Open Library. Book cover shown for review purposes.\n\n#{' #'.join(t.replace(' ', '') for t in tags[:5])}",
+        "title": script.get("youtube_title", title)[:100],
+        "description": f"{intro}{link}\n\nChapters:\n{chapters}\n\n"
+                       f"Publication details from Goodreads and Open Library. Book cover shown for review purposes.\n\n#{' #'.join(t.replace(' ', '') for t in tags[:5])}",
         "tags": tags[:15],
         "category": "Education",
         "privacy": "private",
         "video": str(out),
         "thumbnail": str(thumb),
     }
-    (work / f"{a.slug}_youtube.json").write_text(json.dumps(meta, indent=2))
+    (work / f"{stem}_youtube.json").write_text(json.dumps(meta, indent=2))
     print(thumb)
-    print(work / f"{a.slug}_youtube.json")
+    print(work / f"{stem}_youtube.json")
 
 
 if __name__ == "__main__":

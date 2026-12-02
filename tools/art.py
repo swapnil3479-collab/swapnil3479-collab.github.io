@@ -67,9 +67,11 @@ class Canvas:
         self.d.polygon(self._p(pts), fill=fill)
 
     def rect(self, x0, y0, x1, y1, fill):
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         self.d.rectangle([x0 * self.ss, y0 * self.ss, x1 * self.ss, y1 * self.ss], fill=fill)
 
     def ellipse(self, x0, y0, x1, y1, fill):
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
         self.d.ellipse([x0 * self.ss, y0 * self.ss, x1 * self.ss, y1 * self.ss], fill=fill)
 
     def line(self, pts, fill, width=1):
@@ -510,4 +512,12 @@ def burst(fr, cx, cy, since, k, color=ACCENT):
 
 
 def build(name, W, H, k, **kw):
-    return {"castle": Castle, "mines": Mines, "arena": Arena, "sky": StarrySky}[name](W, H, k) if name != "scale" else BalanceScale(W, H, k, kw["pros"], kw["cons"])
+    """Scene factory. 'mines', 'arena', 'hall', 'corridor' and 'castle_hero' contain animated characters (art_chars.py)."""
+    if name == "scale":
+        return BalanceScale(W, H, k, kw["pros"], kw["cons"])
+    import art_chars
+    chars_scenes = {"mines": art_chars.MinesChar, "arena": art_chars.ArenaChar, "hall": art_chars.Hall, "corridor": art_chars.Corridor,
+                    "castle_hero": art_chars.CastleHero}
+    if name in chars_scenes:
+        return chars_scenes[name](W, H, k, **kw)
+    return {"castle": Castle, "sky": StarrySky}[name](W, H, k)

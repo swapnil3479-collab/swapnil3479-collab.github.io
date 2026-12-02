@@ -8,6 +8,8 @@
 <meta property="og:title" content="{% block ogtitle %}{{ site.name }}{% endblock %}"><meta property="og:description" content="{{ description }}">
 {% block ogextra %}<meta property="og:type" content="website">{% endblock %}
 <meta name="twitter:card" content="{% block twcard %}summary{% endblock %}">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SCQVQL0V4P"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SCQVQL0V4P');</script>
 <link rel="stylesheet" href="{{ root }}style.css"></head>
 <body><header><a href="{{ root }}index.html">{{ site.name }}</a><span>{{ site.tagline }}</span><form class="hsearch" action="{{ root }}index.html" method="get"><input type="search" name="q" placeholder="Search reviews" aria-label="Search reviews"></form></header>
 <main>{% block content %}{% endblock %}</main>
