@@ -1,0 +1,5 @@
+name: Shiva Trilogy
+main:
+  - {title: The Immortals of Meluha, slug: the-immortals-of-meluha}
+  - {title: The Secret of the Nagas, slug: the-secret-of-the-nagas}
+  - {title: The Oath of the Vayuputras, slug: the-oath-of-the-vayuputras}
