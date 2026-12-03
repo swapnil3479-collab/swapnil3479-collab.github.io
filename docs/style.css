@@ -29,3 +29,8 @@ article{max-width:680px;margin:auto}article h2{margin-top:2rem}a{color:var(--acc
 .card:hover .tip,.card:focus-visible .tip{opacity:1;visibility:visible}
 .tags a{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 .7rem;margin:0 .3rem .3rem 0;font-size:.8rem;color:var(--muted);text-decoration:none}
 .tags a:hover{color:var(--accent);border-color:var(--accent)}.tags a.genretag{background:var(--card);color:var(--fg)}
+article p a,article li a{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+article p a:hover,article li a:hover{text-decoration-thickness:2px}
+.series{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.2rem 1.2rem 1rem;margin-top:2rem}
+.series h2{margin-top:1rem}.series li a{color:#1a5fb4}
+@media(prefers-color-scheme:dark){.series li a{color:#7db3ff}}
